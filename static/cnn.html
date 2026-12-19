@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CNN Workflow — Melting Watt</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding-top: 70px; }
+    .status-dot { width:12px; height:12px; border-radius:50%; display:inline-block; margin-right:8px; }
+    .log-list { min-height:200px; max-height:260px; overflow:auto; background:#f8f9fa; padding:12px; border-radius:6px; }
+    .progress-section {
+      margin-top: 20px;
+    }
+    .job-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 6px;
+      text-align: center;
+    }
+    .stat-value {
+      font-size: 1.8rem;
+      font-weight: bold;
+      color: #0d6efd;
+    }
+    .stat-label {
+      font-size: 0.85rem;
+      color: #6c757d;
+      margin-top: 5px;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.4; }
+    }
+    .status-dot.running { animation: pulse 1.2s infinite; }
+  </style>
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">Melting Watt</a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="/workflow.html">Gerber</a></li>
+        <li class="nav-item"><a class="nav-link" href="/logpage.html">Detailed Logs</a></li>
+        <li class="nav-item"><a class="nav-link" href="/analysis.html">Data Analysis</a></li>
+        <li class="nav-item"><a class="nav-link active" href="/cnn.html">CNN</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+  <h2 class="mb-4">CNN Workflow Manager</h2>
+  <div class="row">
+    <div class="col-lg-6">
+      <!-- Status card -->
+      <div class="card mb-4">
+        <div class="card-header d-flex align-items-center justify-content-between">
+          <span>CNN Status</span>
+          <span>
+            <span class="status-dot bg-secondary" id="statusDot"></span>
+            <span id="statusText" class="small text-muted">Idle</span>
+          </span>
+        </div>
+        <div class="card-body">
+          <p id="statusDesc" class="card-text text-muted mb-3">Ready to run CNN inference.</p>
+
+          <!-- Start CNN button -->
+          <button id="startCnnBtn" class="btn btn-primary w-100 mb-2">
+            Start CNN
+          </button>
+          <!-- Stop CNN button -->
+          <button id="stopCnnBtn" class="btn btn-danger w-100" disabled>
+            Stop CNN
+          </button>
+        </div>
+      </div>
+
+      <!-- CNN log card -->
+      <div class="card mb-4">
+        <div class="card-header">CNN Log</div>
+        <div class="card-body">
+          <div class="log-list" id="cnnLog">
+            <div class="small text-muted">No output yet.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <!-- Progress card -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h5 class="mb-0">Job Progress</h5>
+        </div>
+        <div class="card-body">
+          <div class="job-stats">
+            <div class="stat-card">
+              <div class="stat-value" id="cnnProgressPercent">0%</div>
+              <div class="stat-label">Complete</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="cnnCommandsComplete">--</div>
+              <div class="stat-label">Commands Done</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="cnnCommandsTotal">--</div>
+              <div class="stat-label">Total Commands</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="cnnElapsedTime">00:00</div>
+              <div class="stat-label">Elapsed Time</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="cnnEstimatedTime">--:--</div>
+              <div class="stat-label">Est. Remaining</div>
+            </div>
+          </div>
+          <div class="progress-section">
+            <div class="progress" style="height: 30px;">
+              <div
+                class="progress-bar progress-bar-striped progress-bar-animated"
+                id="cnnProgressBar"
+                role="progressbar"
+                style="width: 0%"
+                aria-valuenow="0"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >0%</div>
+            </div>
+          </div>
+          <div class="mt-3">
+            <small class="text-muted" id="cnnCurrentCommand">No active command</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results download card -->
+      <div class="card mb-4">
+        <div class="card-header">
+          <h5 class="mb-0">Results Download</h5>
+        </div>
+        <div class="card-body">
+          <button id="downloadResultsBtn" class="btn btn-outline-primary w-100">
+            Download Results ZIP
+          </button>
+          <div id="downloadResultsStatus" class="small text-muted mt-2 d-none">
+            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            Preparing ZIP for download...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12">
+      <!-- Capture card -->
+      <div class="card mb-4">
+        <div class="card-header">CNN Capture</div>
+        <div class="card-body" style="overflow: auto; max-height: 800px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end;">
+          <img
+            id="cnnPhoto"
+            alt="CNN capture"
+            class="img-fluid rounded border d-none"
+            style="width: auto; height: auto; max-width: 100%; max-height: 100%;"
+          />
+          <div id="cnnPhotoPlaceholder" class="small text-muted">No capture available yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const startBtn   = document.getElementById('startCnnBtn');
+  const stopBtn    = document.getElementById('stopCnnBtn');
+  const statusDot  = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const statusDesc = document.getElementById('statusDesc');
+  const cnnLog     = document.getElementById('cnnLog');
+  const downloadResultsBtn = document.getElementById('downloadResultsBtn');
+  const downloadResultsStatus = document.getElementById('downloadResultsStatus');
+  const cnnPhoto   = document.getElementById('cnnPhoto');
+  const photoPlaceholder = document.getElementById('cnnPhotoPlaceholder');
+  const cnnProgressPercent = document.getElementById('cnnProgressPercent');
+  const cnnCommandsComplete = document.getElementById('cnnCommandsComplete');
+  const cnnCommandsTotal = document.getElementById('cnnCommandsTotal');
+  const cnnElapsedTime = document.getElementById('cnnElapsedTime');
+  const cnnEstimatedTime = document.getElementById('cnnEstimatedTime');
+  const cnnProgressBar = document.getElementById('cnnProgressBar');
+  const cnnCurrentCommand = document.getElementById('cnnCurrentCommand');
+
+  let cnnStartTime = null;
+  let cnnElapsedInterval = null;
+  let currentUiState = 'idle';
+  let cnnFirstCommandTime = null;
+  let cnnEtaLastSampleTime = null;
+  let cnnEtaLastSampleCurrent = null;
+  let cnnEtaSecondsPerCommandEma = null;
+  let cnnEtaSampleCount = 0;
+
+  const CNN_ETA_EMA_ALPHA = 0.35;
+
+  function formatDuration(totalSeconds) {
+    const mins = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+    const secs = Math.floor(totalSeconds % 60).toString().padStart(2, '0');
+    return `${mins}:${secs}`;
+  }
+
+  function setProgress(percent, currentText, barTone = 'bg-primary', animated = false) {
+    const bounded = Math.max(0, Math.min(100, Math.round(percent)));
+    cnnProgressPercent.textContent = `${bounded}%`;
+    cnnProgressBar.style.width = `${bounded}%`;
+    cnnProgressBar.textContent = `${bounded}%`;
+    cnnProgressBar.setAttribute('aria-valuenow', String(bounded));
+    cnnProgressBar.className = `progress-bar progress-bar-striped ${barTone}`;
+    if (animated) {
+      cnnProgressBar.classList.add('progress-bar-animated');
+    }
+    cnnCurrentCommand.textContent = currentText;
+  }
+
+  function updateProgressFromStatus(data, statusState) {
+    const current = Number(data.current || 0);
+    const total = Number(data.total || 0);
+    const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+    const nowMs = Date.now();
+
+    cnnCommandsComplete.textContent = total > 0 ? String(current) : '--';
+    cnnCommandsTotal.textContent = total > 0 ? String(total) : '--';
+
+    let progressText = 'No active command';
+    if (data.current_command) {
+      progressText = `Current: ${data.current_command}`;
+    } else if (statusState === 'stopping') {
+      progressText = 'Stopping workflow';
+    } else if (statusState === 'running') {
+      progressText = 'Waiting for command stream';
+    }
+
+    const tone = statusState === 'stopping' ? 'bg-warning' : 'bg-primary';
+    const animated = statusState === 'running' || statusState === 'stopping';
+    setProgress(percent, progressText, tone, animated);
+
+    if (cnnStartTime) {
+      const elapsedSec = Math.max(0, Math.floor((nowMs - cnnStartTime) / 1000));
+      cnnElapsedTime.textContent = formatDuration(elapsedSec);
+    }
+
+    if (current > 0 && cnnFirstCommandTime === null) {
+      cnnFirstCommandTime = nowMs;
+    }
+
+    if (total > 0 && current >= total) {
+      cnnEstimatedTime.textContent = '00:00';
+      return;
+    }
+
+    if (cnnFirstCommandTime === null || current === 0 || total === 0) {
+      cnnEstimatedTime.textContent = '--:--';
+      return;
+    }
+
+    if (cnnEtaLastSampleTime === null || cnnEtaLastSampleCurrent === null) {
+      cnnEtaLastSampleTime = nowMs;
+      cnnEtaLastSampleCurrent = current;
+    } else {
+      const deltaCommands = current - cnnEtaLastSampleCurrent;
+      const deltaSeconds = (nowMs - cnnEtaLastSampleTime) / 1000;
+      if (deltaCommands > 0 && deltaSeconds > 0) {
+        const instantSecondsPerCommand = deltaSeconds / deltaCommands;
+        if (cnnEtaSecondsPerCommandEma === null) {
+          cnnEtaSecondsPerCommandEma = instantSecondsPerCommand;
+        } else {
+          cnnEtaSecondsPerCommandEma = (CNN_ETA_EMA_ALPHA * instantSecondsPerCommand) + ((1 - CNN_ETA_EMA_ALPHA) * cnnEtaSecondsPerCommandEma);
+        }
+        cnnEtaSampleCount += 1;
+        cnnEtaLastSampleTime = nowMs;
+        cnnEtaLastSampleCurrent = current;
+      }
+    }
+
+    const activeElapsed = Math.max(0, Math.floor((nowMs - cnnFirstCommandTime) / 1000));
+    const fallbackSecondsPerCommand = current > 0 ? (activeElapsed / current) : null;
+    const secondsPerCommand = cnnEtaSampleCount > 0 && cnnEtaSecondsPerCommandEma !== null
+      ? cnnEtaSecondsPerCommandEma
+      : fallbackSecondsPerCommand;
+
+    if (!secondsPerCommand || !Number.isFinite(secondsPerCommand) || secondsPerCommand <= 0) {
+      cnnEstimatedTime.textContent = '--:--';
+      return;
+    }
+
+    const remainingCommands = Math.max(total - current, 0);
+    const remainingSeconds = Math.max(0, Math.round(remainingCommands * secondsPerCommand));
+    cnnEstimatedTime.textContent = formatDuration(remainingSeconds);
+  }
+
+  function startElapsedTimer() {
+    if (!cnnStartTime) {
+      cnnStartTime = Date.now();
+    }
+    if (cnnElapsedInterval) {
+      return;
+    }
+    cnnElapsedInterval = setInterval(() => {
+      if (!cnnStartTime) return;
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - cnnStartTime) / 1000));
+      cnnElapsedTime.textContent = formatDuration(elapsedSec);
+    }, 1000);
+  }
+
+  function stopElapsedTimer() {
+    if (cnnElapsedInterval) {
+      clearInterval(cnnElapsedInterval);
+      cnnElapsedInterval = null;
+    }
+  }
+
+  function resetProgressDisplay() {
+    stopElapsedTimer();
+    cnnStartTime = null;
+    currentUiState = 'idle';
+    cnnFirstCommandTime = null;
+    cnnEtaLastSampleTime = null;
+    cnnEtaLastSampleCurrent = null;
+    cnnEtaSecondsPerCommandEma = null;
+    cnnEtaSampleCount = 0;
+    cnnElapsedTime.textContent = '00:00';
+    cnnEstimatedTime.textContent = '--:--';
+    cnnCommandsComplete.textContent = '--';
+    cnnCommandsTotal.textContent = '--';
+    setProgress(0, 'No active command', 'bg-primary', false);
+  }
+
+  function refreshCnnPhoto() {
+    const src = `/cnn/photo?ts=${Date.now()}`;
+    cnnPhoto.onload = () => {
+      cnnPhoto.classList.remove('d-none');
+      photoPlaceholder.classList.add('d-none');
+    };
+    cnnPhoto.onerror = () => {
+      cnnPhoto.classList.add('d-none');
+      photoPlaceholder.classList.remove('d-none');
+    };
+    cnnPhoto.src = src;
+  }
+
+  function setStatus(state) {
+    const stateChanged = currentUiState !== state;
+    currentUiState = state;
+    statusDot.className = 'status-dot';
+    if (state === 'running') {
+      statusDot.classList.add('bg-primary', 'running');
+      statusText.textContent = 'Running';
+      statusDesc.textContent = 'CNN inference in progress…';
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      if (stateChanged) {
+        startElapsedTimer();
+      }
+    } else if (state === 'stopping') {
+      statusDot.classList.add('bg-warning', 'running');
+      statusText.textContent = 'Stopping';
+      statusDesc.textContent = 'Waiting for CNN workflow to halt…';
+      startBtn.disabled = true;
+      stopBtn.disabled = true;
+      if (stateChanged) {
+        startElapsedTimer();
+      }
+    } else if (state === 'done') {
+      statusDot.classList.add('bg-success');
+      statusText.textContent = 'Complete';
+      statusDesc.textContent = 'CNN inference finished successfully.';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      cnnEstimatedTime.textContent = '00:00';
+      setProgress(100, 'Workflow complete', 'bg-success', false);
+      stopElapsedTimer();
+    } else if (state === 'error') {
+      statusDot.classList.add('bg-danger');
+      statusText.textContent = 'Error';
+      statusDesc.textContent = 'CNN inference encountered an error.';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      cnnEstimatedTime.textContent = '--:--';
+      setProgress(100, 'Workflow error', 'bg-danger', false);
+      stopElapsedTimer();
+    } else if (state === 'halted') {
+      statusDot.classList.add('bg-warning');
+      statusText.textContent = 'Stopped';
+      statusDesc.textContent = 'CNN inference stopped by user.';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      cnnEstimatedTime.textContent = '--:--';
+      setProgress(100, 'Workflow stopped', 'bg-warning', false);
+      stopElapsedTimer();
+    } else {
+      statusDot.classList.add('bg-secondary');
+      statusText.textContent = 'Idle';
+      statusDesc.textContent = 'Ready to run CNN inference.';
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      resetProgressDisplay();
+    }
+  }
+
+  function finishWorkflow(state, msg, tone) {
+    if (msg) {
+      appendLog(msg, tone);
+    }
+    setStatus(state);
+    isWorkflowRunning = false;
+    if (statusPollInterval) {
+      clearInterval(statusPollInterval);
+      statusPollInterval = null;
+    }
+    if (logEventSource) {
+      logEventSource.close();
+      logEventSource = null;
+    }
+  }
+
+  let isWorkflowRunning = false;
+  let logEventSource = null;
+  let statusPollInterval = null;
+  let photoWatchInterval = null;
+  let photoSettleTimeout = null;
+  let lastPhotoVersion = null;
+  let pendingPhotoVersion = null;
+
+  const PHOTO_META_POLL_MS = 250;
+  const PHOTO_SETTLE_MS = 1000;
+
+  function appendLog(msg, tone) {
+    if (cnnLog.children.length === 1 && /No output yet/.test(cnnLog.children[0].textContent)) {
+      cnnLog.innerHTML = '';
+    }
+    const div = document.createElement('div');
+    div.className = 'small ' + (tone === 'danger' ? 'text-danger' : tone === 'success' ? 'text-success' : 'text-muted');
+    const time = new Date().toLocaleTimeString();
+    div.textContent = `[${time}] ${msg}`;
+    cnnLog.prepend(div);
+  }
+
+  function startLogMonitoring() {
+    if (logEventSource) {
+      logEventSource.close();
+    }
+    logEventSource = new EventSource('/logs/stream?skip_history=true');
+    logEventSource.onmessage = (event) => {
+      if (!isWorkflowRunning) return;
+      try {
+        const data = JSON.parse(event.data);
+        const msg = data.msg || '';
+        const normalized = msg.toLowerCase();
+        if (msg.includes('CNN') || msg.includes('Executing') || msg.includes('Detected') || normalized.includes('failed') || normalized.includes('error')) {
+          const tone = data.level === 'ERROR' ? 'danger' : 'success';
+          appendLog(msg, tone);
+        }
+      } catch (e) {
+        // Ignore parse errors
+      }
+    };
+    logEventSource.onerror = () => {
+      if (isWorkflowRunning) {
+        setTimeout(startLogMonitoring, 1000);
+      }
+    };
+  }
+
+  function startStatusPolling() {
+    if (statusPollInterval) {
+      clearInterval(statusPollInterval);
+    }
+
+    statusPollInterval = setInterval(async () => {
+      try {
+        const res = await fetch('/cnn/status', { cache: 'no-store' });
+        if (!res.ok) return;
+
+        const data = await res.json();
+        const state = String(data.status || '').toLowerCase();
+
+        if (state === 'running') {
+          setStatus('running');
+          updateProgressFromStatus(data, state);
+          return;
+        }
+
+        if (state === 'stopping') {
+          setStatus('stopping');
+          updateProgressFromStatus(data, state);
+          return;
+        }
+
+        if (state === 'halted') {
+          finishWorkflow('halted', 'CNN workflow halted by user.', 'success');
+          return;
+        }
+
+        if (state === 'complete') {
+          updateProgressFromStatus(data, state);
+          finishWorkflow('done', 'CNN workflow completed successfully.', 'success');
+          return;
+        }
+
+        if (state === 'error') {
+          const errMsg = data.error ? `CNN workflow error: ${data.error}` : 'CNN workflow encountered an error.';
+          finishWorkflow('error', errMsg, 'danger');
+          return;
+        }
+
+        if (state === 'idle' && isWorkflowRunning) {
+          finishWorkflow('halted', 'CNN workflow is no longer running.', 'success');
+        }
+      } catch (e) {
+        // Keep polling; transient fetch errors should not alter UI state.
+      }
+    }, 300);
+  }
+
+  async function fetchPhotoMeta() {
+    try {
+      const res = await fetch(`/cnn/photo/meta?ts=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function buildPhotoVersion(meta) {
+    if (!meta || !meta.exists) return null;
+    return `${meta.name}:${meta.mtime_ns}:${meta.size}`;
+  }
+
+  function scheduleSettledPhotoRefresh(nextVersion) {
+    if (!nextVersion) return;
+    if (pendingPhotoVersion === nextVersion && photoSettleTimeout) return;
+
+    if (photoSettleTimeout) {
+      clearTimeout(photoSettleTimeout);
+      photoSettleTimeout = null;
+    }
+
+    pendingPhotoVersion = nextVersion;
+    photoSettleTimeout = setTimeout(() => {
+      if (pendingPhotoVersion && pendingPhotoVersion !== lastPhotoVersion) {
+        refreshCnnPhoto();
+        lastPhotoVersion = pendingPhotoVersion;
+      }
+      pendingPhotoVersion = null;
+      photoSettleTimeout = null;
+    }, PHOTO_SETTLE_MS);
+  }
+
+  async function startPhotoWatcher() {
+    const baselineMeta = await fetchPhotoMeta();
+    lastPhotoVersion = buildPhotoVersion(baselineMeta);
+
+    if (photoWatchInterval) {
+      clearInterval(photoWatchInterval);
+    }
+
+    photoWatchInterval = setInterval(async () => {
+      const meta = await fetchPhotoMeta();
+      const currentVersion = buildPhotoVersion(meta);
+
+      if (!currentVersion) {
+        return;
+      }
+
+      if (lastPhotoVersion === null) {
+        scheduleSettledPhotoRefresh(currentVersion);
+        return;
+      }
+
+      if (currentVersion !== lastPhotoVersion) {
+        scheduleSettledPhotoRefresh(currentVersion);
+      }
+    }, PHOTO_META_POLL_MS);
+  }
+
+  setStatus('idle');
+
+  startBtn.addEventListener('click', async () => {
+    resetProgressDisplay();
+    setStatus('running');
+    isWorkflowRunning = true;
+    cnnLog.innerHTML = '';
+    appendLog('Starting CNN workflow...');
+    startLogMonitoring();
+    startStatusPolling();
+    try {
+      const res = await fetch('/startcnn', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.status === 'started') {
+          appendLog('CNN workflow started in background.', 'success');
+        }
+      } else {
+        const err = await res.text().catch(() => res.statusText);
+        appendLog('Error starting workflow: ' + err, 'danger');
+        finishWorkflow('error');
+      }
+    } catch (e) {
+      appendLog('Request failed: ' + e.message, 'danger');
+      finishWorkflow('error');
+    }
+  });
+
+  stopBtn.addEventListener('click', async () => {
+    if (!isWorkflowRunning) return;
+
+    appendLog('Requesting CNN halt...');
+    setStatus('stopping');
+    if (!statusPollInterval) {
+      startStatusPolling();
+    }
+    try {
+      const res = await fetch('/halt', { method: 'POST' });
+      if (res.ok) {
+        appendLog('Halt signal sent. Waiting for backend confirmation...', 'success');
+      } else {
+        const err = await res.text().catch(() => res.statusText);
+        appendLog('Error sending stop signal: ' + err, 'danger');
+        setStatus('running');
+      }
+    } catch (e) {
+      appendLog('Stop request failed: ' + e.message, 'danger');
+      setStatus('running');
+    }
+  });
+
+  downloadResultsBtn.addEventListener('click', async () => {
+    const previousText = downloadResultsBtn.textContent;
+    downloadResultsBtn.disabled = true;
+    downloadResultsBtn.textContent = 'Preparing ZIP...';
+    downloadResultsStatus.classList.remove('d-none');
+    try {
+      const res = await fetch('/results/download', { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`Download failed (${res.status})`);
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get('content-disposition') || '';
+      const fileMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = fileMatch ? fileMatch[1] : `workflow_results_${Date.now()}.zip`;
+
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+
+      appendLog(`Downloaded ${filename}`, 'success');
+    } catch (e) {
+      appendLog(`Results download failed: ${e.message}`, 'danger');
+    } finally {
+      downloadResultsStatus.classList.add('d-none');
+      downloadResultsBtn.disabled = false;
+      downloadResultsBtn.textContent = previousText;
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (photoWatchInterval) clearInterval(photoWatchInterval);
+    if (photoSettleTimeout) clearTimeout(photoSettleTimeout);
+    stopElapsedTimer();
+  });
+
+  refreshCnnPhoto();
+  startPhotoWatcher();
+</script>
+</body>
+</html>

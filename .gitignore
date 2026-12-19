@@ -1,0 +1,12 @@
+.env
+.venv/
+env/
+__pycache__/
+*.pyc
+# device-specific VNA calibration
+TDRdir/librevna/calibration.cal
+# runtime output
+dataFiles/*/*
+!dataFiles/*/.gitkeep
+!dataFiles/gerbers/
+!dataFiles/gerbers/TestBoard1.zip

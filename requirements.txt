@@ -1,0 +1,10 @@
+fastapi[standard]
+pydantic
+opencv-python>=4.7
+numpy
+pandas
+scipy
+matplotlib
+Pillow>=10.1
+requests
+scikit-rf

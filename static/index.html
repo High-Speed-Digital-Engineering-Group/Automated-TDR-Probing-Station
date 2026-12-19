@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Melting Watt — Control Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding-top: 70px; }
+    .status-dot { width:12px; height:12px; border-radius:50%; display:inline-block; margin-right:8px; }
+    /* keep the log area a fixed, expanded box even when empty */
+    .log-list { min-height:240px; max-height:240px; overflow:auto; background:#f8f9fa; padding:12px; border-radius:6px; }
+    .card-section { margin-bottom:16px; }
+    #camera { width:100%; max-height:360px; object-fit:cover; border-radius:6px; background:#000; }
+    .btn-pink {
+      background-color: #ff69b4;
+      border-color: #ff69b4;
+      color: #fff;
+    }
+    .btn-pink:hover,
+    .btn-pink:focus {
+      background-color: #ff4da6;
+      border-color: #ff4da6;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">Melting Watt</a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link active" href="/">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="/workflow.html">Gerber</a></li>
+        <li class="nav-item"><a class="nav-link" href="/logpage.html">Detailed Logs</a></li>
+        <li class="nav-item"><a class="nav-link" href="/analysis.html">Data Analysis</a></li>
+        <li class="nav-item"><a class="nav-link" href="/cnn.html">CNN</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+  <div class="row">
+    <!-- Top left: Activity + reserved space -->
+    <div class="col-md-8">
+      <div class="card card-section">
+        <div class="card-header">Activity & Tools</div>
+        <div class="card-body">
+          <div class="row g-2">
+            <!-- Computer Vision button -->
+            <div class="mt-2">
+              <button class="btn btn-primary w-100" onclick="location.href='/cnn.html'">Computer Vision</button>
+            </div>
+            <!-- Gerber Workflow button -->
+            <div class="mt-2">
+              <button class="btn btn-info w-100" onclick="location.href='/workflow.html'">Gerber Workflow</button>
+            </div>
+            <div class="mt-2">
+              <button id="openAnalysis" class="btn btn-pink w-100" onclick="location.href='/analysis.html'">Data Analysis</button>
+            </div>
+            <!-- Halt button -->
+            <div class="mt-2">
+              <button id="haltBtn" class="btn btn-danger w-100">Halt</button>
+            </div>
+            <!-- Camera Position button -->
+            <div class="mt-2">
+              <button id="cameraPosBtn" class="btn btn-secondary w-100">Camera Position</button>
+            </div>
+            <!-- G28 home button -->
+            <div class="mt-2">
+              <button id="runHomeG28" class="btn btn-warning w-100">Check Alignment (G28)</button>
+            </div>
+            <!-- Move to coordinates: X Y Z -->
+            <div class="col-12 mt-2">
+              <div class="input-group">
+                <!-- X: 0-225, Y: 0-235, Z: 0-235 -->
+                <input type="number" step="any" id="moveX" class="form-control form-control-sm" placeholder="X (0-225)" min="0" max="225">
+                <input type="number" step="any" id="moveY" class="form-control form-control-sm" placeholder="Y (0-235)" min="0" max="235">
+                <input type="number" step="any" id="moveZ" class="form-control form-control-sm" placeholder="Z (0-235)" min="0" max="235">
+                <button id="moveToBtn" class="btn btn-primary btn-sm">Move To</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top right: Job Status + Camera -->
+    <div class="col-md-4">
+      <div class="card card-section">
+        <div class="card-header">Job Status</div>
+        <div class="card-body">
+          <h5 id="jobTitle" class="card-title">No active job</h5>
+          <p id="jobDesc" class="card-text text-muted">Idle — nothing running</p>
+
+          <div class="mb-2">
+            <span class="status-dot bg-success" id="statusDot"></span><strong id="statusText">Ready</strong>
+          </div>
+
+          <div class="d-grid gap-2">
+            <button id="refreshStatus" class="btn btn-primary btn-sm">Refresh</button>
+            <button id="stopJob" class="btn btn-danger btn-sm" disabled>Stop Job</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-section">
+        <div class="card-header">Camera</div>
+        <div class="card-body text-center">
+          <!-- Camera stream from backend: [`stream_camera`](main.py) -->
+          <img id="camera" alt="camera stream" src="/camera/stream">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom row: Logs -->
+  <div class="row">
+    <div class="col-12">
+      <div class="card card-section">
+        <div class="card-header">General Log</div>
+        <div class="card-body">
+          <div class="log-list" id="generalLog">
+            <!-- Recent events go here -->
+            <div class="small text-muted">No logs yet. Actions will appear here.</div>
+          </div>
+
+          <div class="mt-3 d-flex gap-2">
+            <a class="btn btn-link p-0" href="/logpage.html">View Full Logs →</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="mt-4 text-muted small">
+  <div class="d-flex justify-content-between">
+    <div>Automated TDR Probing Station</div>
+    <div>Melting Watt Capstone Team</div>
+  </div>
+</footer>
+
+<script>
+  const logArea = document.getElementById('generalLog');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const jobTitle = document.getElementById('jobTitle');
+  const jobDesc = document.getElementById('jobDesc');
+
+  // Move input elements
+  const moveX = document.getElementById('moveX');
+  const moveY = document.getElementById('moveY');
+  const moveZ = document.getElementById('moveZ');
+
+  // Helper: clamp and normalize a numeric input element value to its min/max
+  function clampAndNormalize(el) {
+    if (!el) return;
+    const min = Number(el.min) || 0;
+    const max = Number(el.max) || Infinity;
+    // remove non-digit/decimal characters (no negatives allowed for these fields)
+    const cleaned = String(el.value).replace(/[^0-9.]/g, '');
+    if (cleaned === '' || cleaned === '.') {
+      el.value = '';
+      return;
+    }
+    let num = parseFloat(cleaned);
+    if (Number.isNaN(num)) {
+      el.value = '';
+      return;
+    }
+    if (num < min) num = min;
+    if (num > max) num = max;
+    // keep simple formatting
+    el.value = (Number.isInteger(num) ? String(num) : String(num));
+  }
+
+  // Attach constraints to an input: block invalid keys, sanitize paste, prevent wheel changes
+  function attachMoveConstraints(el) {
+    if (!el) return;
+    el.setAttribute('inputmode', 'decimal');
+    el.setAttribute('pattern', '\\d*(\\.\\d*)?');
+
+    el.addEventListener('keydown', (ev) => {
+      // allow control/navigation keys
+      const allowed = ['Backspace','Tab','Enter','Escape','ArrowLeft','ArrowRight','Delete','Home','End'];
+      if (allowed.includes(ev.key)) return;
+      // block e/E/+/- which would make invalid numbers here
+      if (['e','E','+','-'].includes(ev.key)) ev.preventDefault();
+    });
+
+    el.addEventListener('paste', (ev) => {
+      ev.preventDefault();
+      const paste = (ev.clipboardData || window.clipboardData).getData('text') || '';
+      const cleaned = paste.replace(/[^0-9.]/g, '');
+      document.execCommand('insertText', false, cleaned);
+    });
+
+    // prevent wheel changes when focused
+    el.addEventListener('wheel', (ev) => {
+      if (document.activeElement === el) ev.preventDefault();
+    }, { passive: false });
+
+    // clamp on input/blur/change
+    el.addEventListener('input', () => {
+      // allow empty while typing, otherwise keep values within bounds
+      if (el.value === '' || el.value === '.') return;
+      clampAndNormalize(el);
+    });
+    el.addEventListener('blur', () => clampAndNormalize(el));
+    el.addEventListener('change', () => clampAndNormalize(el));
+  }
+
+  // attach to all three move inputs
+  attachMoveConstraints(moveX);
+  attachMoveConstraints(moveY);
+  attachMoveConstraints(moveZ);
+runHomeG28
+  // Render a single log entry object {level, msg, time}
+  function renderLogEntry(entry) {
+    const div = document.createElement('div');
+    div.className = 'small text-muted';
+    if (entry.level === 'ERROR' || entry.level === 'CRITICAL') {
+      div.className = 'small text-danger';
+    }
+    const time = new Date(entry.time).toLocaleTimeString();
+    div.textContent = `[${time}] ${entry.level}: ${entry.msg}`;
+
+    // Remove initial placeholder if present
+    if (logArea.children.length === 1 && /No logs yet/.test(logArea.children[0].textContent)) {
+      logArea.innerHTML = '';
+    }
+    logArea.prepend(div);
+  }
+
+  // Load recent logs once on startup (server-provided)
+  fetch('/logs/recent')
+    .then(res => res.json())
+    .then(list => {
+      if (Array.isArray(list) && list.length) {
+        logArea.innerHTML = '';
+        list.forEach(renderLogEntry);
+      }
+    }).catch(() => { /* ignore errors */ });
+
+  // SSE connection to receive live log messages from backend
+  const evtSource = new EventSource('/logs/stream');
+  evtSource.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      renderLogEntry(data);
+    } catch (err) {
+      // ignore malformed messages
+    }
+  };
+  evtSource.onerror = () => {
+    // Connection issues — client will attempt automatic reconnect by EventSource
+  };
+
+  document.getElementById('refreshStatus').addEventListener('click', () => {
+    // Placeholder: no status endpoint in backend yet — simulate refresh
+    // pushLog calls are disabled.
+    statusDot.className = 'status-dot bg-success';
+    statusText.textContent = 'Ready';
+    jobTitle.textContent = 'No active job';
+    jobDesc.textContent = 'Idle — nothing running';
+  });
+
+document.getElementById('moveToBtn').addEventListener('click', async () => {
+  // Preserve intentional empties; only clamp non-empty fields.
+  const rawX = String(moveX.value ?? '').trim();
+  const rawY = String(moveY.value ?? '').trim();
+  const rawZ = String(moveZ.value ?? '').trim();
+
+  if (rawX === '') {
+    moveX.value = '';
+  } else {
+    clampAndNormalize(moveX);
+  }
+
+  if (rawY === '') {
+    moveY.value = '';
+  } else {
+    clampAndNormalize(moveY);
+  }
+
+  if (rawZ === '') {
+    moveZ.value = '';
+  } else {
+    clampAndNormalize(moveZ);
+  }
+
+  const params = new URLSearchParams();
+  if (moveX.value !== '') params.set('x', moveX.value);
+  if (moveY.value !== '') params.set('y', moveY.value);
+  if (moveZ.value !== '') params.set('z', moveZ.value);
+
+  if (![...params.keys()].length) {
+    return;
+  }
+
+  try {
+    const res = await fetch('/move?' + params.toString(), { method: 'POST' });
+    const data = await res.json();
+  } catch (err) {
+    // ignore errors
+  }
+});
+
+  // HOME G28 button
+  document.getElementById('runHomeG28').addEventListener('click', async () => {
+    const btn = document.getElementById('runHomeG28');
+    
+    btn.disabled = true;
+    try {
+      const res = await fetch('/run-home', { method: 'POST' });
+      if (!res.ok) {
+        
+        btn.disabled = false;
+        return;
+      }
+
+      
+
+      const pollStatus = async () => {
+        try {
+          const sres = await fetch('/home-status');runHomeG28
+          if (!sres.ok) {
+            
+            btn.disabled = false;
+            return;
+          }
+          const status = await sres.json();
+          if (!status.running) {
+            
+            btn.disabled = false;
+            return;
+          }
+          setTimeout(pollStatus, 1000);
+        } catch (e) {
+          
+          btn.disabled = false;
+        }
+      };
+
+      setTimeout(pollStatus, 1000);
+
+    } catch (err) {
+      
+      btn.disabled = false;
+    }
+  });
+
+  // Halt button
+  document.getElementById('haltBtn').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/halt', { method: 'POST' });
+      if (!res.ok) {
+        return;
+      }
+      const data = await res.json();
+    } catch (err) {
+      // ignore errors
+    }
+  });
+
+  // Camera Position button
+  document.getElementById('cameraPosBtn').addEventListener('click', async () => {
+    try {
+    const res = await fetch('/camera/position?', { method: 'POST' });
+    const data = await res.json();
+  } catch (err) {
+    // ignore errors
+  }
+  });
+
+  // Stop camera stream when leaving the page or page becomes hidden
+  const cameraElement = document.getElementById('camera');
+  
+  // Handle page visibility change (when switching tabs or minimizing)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      // Stop the camera stream by clearing the src
+      cameraElement.src = '';
+    } else {
+      // Resume camera stream when page becomes visible again
+      cameraElement.src = '/camera/stream';
+    }
+  });
+
+  // Handle navigation away from the page
+  window.addEventListener('beforeunload', () => {
+    cameraElement.src = '';
+  });
+
+  // Also stop camera when clicking on navigation links
+  document.querySelectorAll('.navbar a.nav-link').forEach(link => {
+    link.addEventListener('click', (e) => {
+      // If not going to home page, stop the camera
+      if (!link.href.endsWith('/') && !link.href.endsWith('index.html')) {
+        cameraElement.src = '';
+      }
+    });
+  });
+</script>
+</body>
+</html>

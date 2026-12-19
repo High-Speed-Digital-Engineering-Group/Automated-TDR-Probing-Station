@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Logs - Melting Watt</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding-top: 70px; }
+    
+    .log-container {
+      background: #1e1e1e;
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 20px;
+      min-height: 500px;
+      max-height: calc(100vh - 250px);
+      overflow-y: auto;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9rem;
+    }
+
+    .log-entry {
+      padding: 4px 0;
+      border-bottom: 1px solid #333;
+      line-height: 1.6;
+    }
+    
+    .log-entry:last-child {
+      border-bottom: none;
+    }
+
+    .log-timestamp {
+      color: #888;
+      margin-right: 10px;
+    }
+
+    .log-level {
+      font-weight: bold;
+      margin-right: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      display: inline-block;
+      min-width: 60px;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
+    .log-level-INFO {
+      background-color: #17a2b8;
+      color: white;
+    }
+
+    .log-level-WARNING {
+      background-color: #ffc107;
+      color: #000;
+    }
+
+    .log-level-ERROR,
+    .log-level-CRITICAL {
+      background-color: #dc3545;
+      color: white;
+    }
+
+    .log-level-DEBUG {
+      background-color: #6c757d;
+      color: white;
+    }
+
+    .log-level-SUCCESS {
+      background-color: #28a745;
+      color: white;
+    }
+
+    .log-level-JOB {
+      background-color: #6f42c1;
+      color: white;
+    }
+
+    .log-message {
+      color: #e0e0e0;
+    }
+
+    .log-stats {
+      display: flex;
+      gap: 15px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .stat-badge {
+      background: #f8f9fa;
+      padding: 10px 20px;
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: bold;
+      color: #0d6efd;
+    }
+
+    .stat-label {
+      font-size: 0.85rem;
+      color: #6c757d;
+    }
+
+    .filter-section {
+      margin-bottom: 20px;
+      padding: 15px;
+      background: #f8f9fa;
+      border-radius: 6px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: #888;
+    }
+
+    .empty-state svg {
+      margin-bottom: 20px;
+      opacity: 0.5;
+    }
+
+    .btn-live {
+      position: relative;
+    }
+    
+    .btn-live.active::before {
+      content: '';
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      background: #28a745;
+      border-radius: 50%;
+      top: 50%;
+      left: 10px;
+      transform: translateY(-50%);
+      animation: pulse 1.5s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">Melting Watt</a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="/workflow.html">Gerber</a></li>
+        <li class="nav-item"><a class="nav-link active" href="/logpage.html">Detailed Logs</a></li>
+        <li class="nav-item"><a class="nav-link" href="/analysis.html">Data Analysis</a></li>
+        <li class="nav-item"><a class="nav-link" href="/cnn.html">CNN</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container-fluid">
+  <div class="row">
+    <div class="col-12">
+      <h2 class="mb-4">System Logs</h2>
+      
+      <!-- Stats Row -->
+      <div class="log-stats">
+        <div class="stat-badge">
+          <div class="stat-value" id="totalLogs">0</div>
+          <div class="stat-label">Total Entries</div>
+        </div>
+        <div class="stat-badge">
+          <div class="stat-value text-danger" id="errorCount">0</div>
+          <div class="stat-label">Errors</div>
+        </div>
+        <div class="stat-badge">
+          <div class="stat-value text-warning" id="warningCount">0</div>
+          <div class="stat-label">Warnings</div>
+        </div>
+        <div class="stat-badge">
+          <div class="stat-value text-info" id="infoCount">0</div>
+          <div class="stat-label">Info</div>
+        </div>
+        <div class="stat-badge">
+          <div class="stat-value" style="color: #6f42c1;" id="jobCount">0</div>
+          <div class="stat-label">Job Logs</div>
+        </div>
+      </div>
+      
+      <!-- Filter & Controls -->
+      <div class="filter-section">
+        <div class="row align-items-center">
+          <div class="col-md-3">
+            <label class="form-label mb-2">Log File:</label>
+            <select class="form-select form-select-sm" id="logFileSelect">
+              <option value="current">Current Session</option>
+            </select>
+          </div>
+          
+          <div class="col-md-3">
+            <label class="form-label mb-2">Filter Level:</label>
+            <select class="form-select form-select-sm" id="levelFilter">
+              <option value="all">All Levels</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+              <option value="CRITICAL">CRITICAL</option>
+              <option value="DEBUG">DEBUG</option>
+              <option value="JOB">JOB</option>
+            </select>
+          </div>
+          
+          <div class="col-md-3">
+            <label class="form-label mb-2">Search:</label>
+            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="Search logs...">
+          </div>
+          
+          <div class="col-md-3">
+            <label class="form-label mb-2">&nbsp;</label>
+            <div class="d-flex gap-2">
+              <button class="btn btn-success btn-sm flex-fill btn-live" id="liveToggle">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-broadcast" viewBox="0 0 16 16">
+                  <path d="M3.05 3.05a7 7 0 0 0 0 9.9.5.5 0 0 1-.707.707 8 8 0 0 1 0-11.314.5.5 0 0 1 .707.707zm2.122 2.122a4 4 0 0 0 0 5.656.5.5 0 1 1-.708.708 5 5 0 0 1 0-7.072.5.5 0 0 1 .708.708zm5.656-.708a.5.5 0 0 1 .708 0 5 5 0 0 1 0 7.072.5.5 0 1 1-.708-.708 4 4 0 0 0 0-5.656.5.5 0 0 1 0-.708zm2.122-2.12a.5.5 0 0 1 .707 0 8 8 0 0 1 0 11.313.5.5 0 0 1-.707-.707 7 7 0 0 0 0-9.9.5.5 0 0 1 0-.707zM8 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>
+                </svg>
+                Live
+              </button>
+              <button class="btn btn-primary btn-sm flex-fill" id="refreshBtn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16">
+                  <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+                  <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+                </svg>
+                Refresh
+              </button>
+              <button class="btn btn-secondary btn-sm flex-fill" id="downloadBtn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-download" viewBox="0 0 16 16">
+                  <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/>
+                  <path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/>
+                </svg>
+                Download
+              </button>
+              <button class="btn btn-outline-danger btn-sm flex-fill" id="clearBtn">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash" viewBox="0 0 16 16">
+                  <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5Zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6Z"/>
+                  <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1ZM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118ZM2.5 3h11V2h-11v1Z"/>
+                </svg>
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Log Display -->
+      <div class="log-container" id="logContainer">
+        <div class="empty-state">
+          <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-file-text" viewBox="0 0 16 16">
+            <path d="M5 4a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1H5zm-.5 2.5A.5.5 0 0 1 5 6h6a.5.5 0 0 1 0 1H5a.5.5 0 0 1-.5-.5zM5 8a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1H5zm0 2a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1H5z"/>
+            <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2zm10-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1z"/>
+          </svg>
+          <p>No logs available yet.</p>
+          <small class="text-muted">Logs will appear here as the system runs.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  let allLogs = [];
+  let filteredLogs = [];
+  let isLive = false;
+  let eventSource = null;
+  let currentFile = 'current';
+
+  const logContainer = document.getElementById('logContainer');
+  const logFileSelect = document.getElementById('logFileSelect');
+  const levelFilter = document.getElementById('levelFilter');
+  const searchInput = document.getElementById('searchInput');
+  const liveToggle = document.getElementById('liveToggle');
+  const refreshBtn = document.getElementById('refreshBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const clearBtn = document.getElementById('clearBtn');
+
+  // Load available log files
+  async function loadLogFiles() {
+    try {
+      const response = await fetch('/logs/files');
+      const data = await response.json();
+      
+      logFileSelect.innerHTML = '<option value="current">Current Session</option>';
+      
+      data.files.forEach(file => {
+        const option = document.createElement('option');
+        option.value = file.filename;
+        const sizeKB = (file.size / 1024).toFixed(1);
+        const date = new Date(file.modified).toLocaleDateString();
+        option.textContent = `${file.filename} (${sizeKB} KB, ${date})`;
+        logFileSelect.appendChild(option);
+      });
+    } catch (error) {
+      console.error('Error loading log files:', error);
+    }
+  }
+
+  // Load logs
+  async function loadLogs() {
+    try {
+      let response;
+      
+      if (currentFile === 'current') {
+        response = await fetch('/logs/all');
+      } else {
+        response = await fetch(`/logs/view/${currentFile}`);
+      }
+      
+      const data = await response.json();
+      allLogs = data.logs || []; // Replace instead of append
+      applyFilters();
+      updateStats();
+    } catch (error) {
+      console.error('Error loading logs:', error);
+      showEmptyState('Error loading logs');
+    }
+  }
+
+  // Render logs
+  function renderLogs() {
+    if (filteredLogs.length === 0) {
+      showEmptyState('No logs match the current filters');
+      return;
+    }
+
+    logContainer.innerHTML = '';
+    
+    // Reverse to show newest first
+    const logsToShow = [...filteredLogs].reverse();
+    
+    logsToShow.forEach(log => {
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      
+      const timestamp = new Date(log.time).toLocaleTimeString();
+      let level = log.level || 'INFO';
+      let message = log.msg;
+      
+      // Check if this is a job log
+      const isJobLog = message.includes('[Job Log]');
+      
+      // For job logs: show JOB badge unless it's ERROR or WARNING
+      if (isJobLog && level !== 'ERROR' && level !== 'WARNING') {
+        level = 'JOB';
+      }
+      
+      entry.innerHTML = `
+        <span class="log-timestamp">[${timestamp}]</span>
+        <span class="log-level log-level-${level}">${level}</span>
+        <span class="log-message">${escapeHtml(message)}</span>
+      `;
+      
+      logContainer.appendChild(entry);
+    });
+  }
+
+  // Show empty state
+  function showEmptyState(message) {
+    logContainer.innerHTML = `
+      <div class="empty-state">
+        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" fill="currentColor" class="bi bi-file-text" viewBox="0 0 16 16">
+          <path d="M5 4a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1H5zm-.5 2.5A.5.5 0 0 1 5 6h6a.5.5 0 0 1 0 1H5a.5.5 0 0 1-.5-.5zM5 8a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1H5zm0 2a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1H5z"/>
+          <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V2zm10-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1z"/>
+        </svg>
+        <p>${message}</p>
+      </div>
+    `;
+  }
+
+  // Apply filters
+  function applyFilters() {
+    const level = levelFilter.value;
+    const search = searchInput.value.toLowerCase();
+    
+    filteredLogs = allLogs.filter(log => {
+      // Determine if this is a job log
+      const isJobLog = log.msg.includes('[Job Log]');
+      
+      // If JOB filter is selected, show all job logs regardless of their actual level
+      // Otherwise, match by the actual log level
+      const matchLevel = level === 'all' || 
+                         (level === 'JOB' && isJobLog) ||
+                         (level !== 'JOB' && log.level === level);
+      
+      const matchSearch = search === '' || 
+                          log.msg.toLowerCase().includes(search) ||
+                          log.level.toLowerCase().includes(search);
+      return matchLevel && matchSearch;
+    });
+    
+    renderLogs();
+  }
+
+  // Update statistics
+  function updateStats() {
+    const total = allLogs.length;
+    const errors = allLogs.filter(l => l.level === 'ERROR' || l.level === 'CRITICAL').length;
+    const warnings = allLogs.filter(l => l.level === 'WARNING').length;
+    const info = allLogs.filter(l => l.level === 'INFO').length;
+    const jobs = allLogs.filter(l => l.msg.includes('[Job Log]')).length;
+    
+    document.getElementById('totalLogs').textContent = total;
+    document.getElementById('errorCount').textContent = errors;
+    document.getElementById('warningCount').textContent = warnings;
+    document.getElementById('infoCount').textContent = info;
+    document.getElementById('jobCount').textContent = jobs;
+  }
+
+  // Toggle live mode
+  function toggleLive() {
+    isLive = !isLive;
+    
+    if (isLive) {
+      liveToggle.classList.add('active');
+      startLiveStream();
+      logFileSelect.disabled = true;
+      currentFile = 'current';
+      logFileSelect.value = 'current';
+    } else {
+      liveToggle.classList.remove('active');
+      stopLiveStream();
+      logFileSelect.disabled = false;
+    }
+  }
+
+  // Start live streaming
+  function startLiveStream() {
+    if (eventSource) {
+      eventSource.close();
+    }
+    
+    // Load initial logs before starting stream
+    loadLogs().then(() => {
+      eventSource = new EventSource('/logs/stream');
+      
+      eventSource.onmessage = (e) => {
+        try {
+          const entry = JSON.parse(e.data);
+          
+          // Check if this entry already exists (by timestamp and message)
+          const isDuplicate = allLogs.some(log => 
+            log.time === entry.time && log.msg === entry.msg
+          );
+          
+          if (!isDuplicate) {
+            allLogs.push(entry);
+            
+            // Apply filters and re-render if the entry matches
+            applyFilters();
+            updateStats();
+            
+            // Auto-scroll to bottom if we're showing the entry
+            if (filteredLogs.includes(entry)) {
+              logContainer.scrollTop = 0; // Scroll to top since newest is first
+            }
+          }
+        } catch (error) {
+          console.error('Error parsing log entry:', error);
+        }
+      };
+      
+      eventSource.onerror = () => {
+        console.error('EventSource error');
+      };
+    });
+  }
+
+  // Stop live streaming
+  function stopLiveStream() {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+  }
+
+  // Download logs
+  function downloadLogs() {
+    if (currentFile === 'current') {
+      // Download current logs as text
+      const logText = filteredLogs.map(log => {
+        const timestamp = log.time;
+        return `[${timestamp}] ${log.level}: ${log.msg}`;
+      }).join('\n');
+      
+      const blob = new Blob([logText], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `workflow_${new Date().toISOString().split('T')[0]}.log`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      // Download from server
+      window.location.href = `/logs/download/${currentFile}`;
+    }
+  }
+
+  // Clear display
+  function clearDisplay() {
+    if (confirm('Clear the log display? (This will not delete saved log files)')) {
+      allLogs = [];
+      filteredLogs = [];
+      renderLogs();
+      updateStats();
+    }
+  }
+
+  // Escape HTML
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Event listeners
+  logFileSelect.addEventListener('change', (e) => {
+    currentFile = e.target.value;
+    loadLogs();
+  });
+
+  levelFilter.addEventListener('change', applyFilters);
+  searchInput.addEventListener('input', applyFilters);
+  liveToggle.addEventListener('click', toggleLive);
+  refreshBtn.addEventListener('click', loadLogs);
+  downloadBtn.addEventListener('click', downloadLogs);
+  clearBtn.addEventListener('click', clearDisplay);
+
+  // Initialize
+  loadLogFiles();
+  loadLogs();
+  
+  // Don't toggle live immediately - let user control it
+  // Remove or comment out: toggleLive();
+</script>
+</body>
+</html>

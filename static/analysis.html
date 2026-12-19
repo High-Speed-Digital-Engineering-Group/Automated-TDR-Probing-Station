@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Data Analysis - Melting Watt</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding-top: 70px; }
+    .analysis-card { max-width: 1100px; margin: 0 auto; }
+    .probe-dropdown-menu {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      bottom: auto;
+      left: 0;
+      right: 0;
+      z-index: 1050;
+      background: #fff;
+      border: 1px solid #dee2e6;
+      border-radius: 0.375rem;
+      box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+      padding: 0.75rem;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .probe-dropdown-menu.show {
+      display: block;
+    }
+    .probe-dropdown-menu.dropup {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
+    .probe-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.4rem;
+    }
+    .probe-item {
+      width: 100%;
+      text-align: center;
+      padding: 0.35rem 0.5rem;
+      border: 1px solid #dee2e6;
+      border-radius: 0.375rem;
+      background: #f8f9fa;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .probe-item:hover,
+    .probe-item.active {
+      background: #e7f1ff;
+      border-color: #0d6efd;
+      color: #0d6efd;
+    }
+    @media (max-width: 992px) {
+      .probe-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 576px) {
+      .probe-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">Melting Watt</a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+        <li class="nav-item"><a class="nav-link" href="/workflow.html">Gerber</a></li>
+        <li class="nav-item"><a class="nav-link" href="/logpage.html">Detailed Logs</a></li>
+        <li class="nav-item"><a class="nav-link active" href="/analysis.html">Data Analysis</a></li>
+        <li class="nav-item"><a class="nav-link" href="/cnn.html">CNN</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+  <h2 class="mb-4">Data Analysis</h2>
+
+  <div class="card analysis-card">
+    <div class="card-header">
+      <h5 class="mb-0">default_photo.png</h5>
+    </div>
+    <div class="card-body text-center">
+      <img
+        id="analysisDefaultPhoto"
+        src="/cnn/photo?t=0"
+        alt="default_photo preview"
+        class="img-fluid rounded border"
+        style="max-width: 100%; height: auto;"
+        onerror="this.style.display='none';document.getElementById('analysisPhotoMsg').textContent='default_photo.png not available yet.';"
+        onload="this.style.display='block';document.getElementById('analysisPhotoMsg').textContent='';"
+      />
+      <div id="analysisPhotoMsg" class="text-muted mt-2"></div>
+    </div>
+  </div>
+
+  <div class="card analysis-card mt-4">
+    <div class="card-header">
+      <h5 class="mb-0">TDR Result Graph Viewer</h5>
+    </div>
+    <div class="card-body">
+      <div class="mb-3">
+        <label for="probeDropdownButton" class="form-label">Select Probe Point to View</label>
+        <div id="probeDropdown" class="position-relative">
+          <button id="probeDropdownButton" class="btn btn-outline-secondary w-100 text-start d-flex justify-content-between align-items-center" type="button" aria-expanded="false">
+            <span id="probeDropdownLabel">-- Select a Point --</span>
+            <span>▾</span>
+          </button>
+          <div id="probeDropdownMenu" class="probe-dropdown-menu" role="listbox" aria-label="Probe point list">
+            <div id="probeGrid" class="probe-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="text-center">
+        <img
+          id="analysisTdrGraph"
+          alt="Selected TDR graph"
+          class="img-fluid rounded border d-none"
+          style="max-width: 100%; height: auto;"
+        />
+        <div id="analysisTdrGraphMsg" class="text-muted mt-2">Choose a probe point to display its graph.</div>
+        <button id="downloadProbeZipBtn" class="btn btn-outline-primary mt-3 d-none" type="button">
+          Download This Point's ZIP
+        </button>
+        <div id="downloadProbeZipStatus" class="text-muted mt-2 d-none">
+          <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+          Preparing ZIP for download...
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const probeDropdown = document.getElementById('probeDropdown');
+  const probeDropdownButton = document.getElementById('probeDropdownButton');
+  const probeDropdownLabel = document.getElementById('probeDropdownLabel');
+  const probeDropdownMenu = document.getElementById('probeDropdownMenu');
+  const probeGrid = document.getElementById('probeGrid');
+  const tdrGraphImg = document.getElementById('analysisTdrGraph');
+  const tdrGraphMsg = document.getElementById('analysisTdrGraphMsg');
+  const downloadProbeZipBtn = document.getElementById('downloadProbeZipBtn');
+  const downloadProbeZipStatus = document.getElementById('downloadProbeZipStatus');
+  let selectedProbeFolder = '';
+
+  function getProbeDisplayLabel(folder) {
+    const match = /^probe_point_(\d+)$/i.exec(folder);
+    return match ? match[1] : folder;
+  }
+
+  function getProbeSortKey(folder) {
+    const match = /^probe_point_(\d+)$/i.exec(folder);
+    if (match) {
+      return { type: 0, num: Number(match[1]), raw: folder.toLowerCase() };
+    }
+    return { type: 1, num: Number.POSITIVE_INFINITY, raw: folder.toLowerCase() };
+  }
+
+  function closeProbeDropdown() {
+    probeDropdownMenu.classList.remove('show');
+    probeDropdownMenu.classList.remove('dropup');
+    probeDropdownButton.setAttribute('aria-expanded', 'false');
+  }
+
+  function positionProbeDropdown() {
+    const viewportPadding = 8;
+    const buttonRect = probeDropdownButton.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - buttonRect.bottom - viewportPadding;
+    const spaceAbove = buttonRect.top - viewportPadding;
+    const menuHeight = probeDropdownMenu.offsetHeight;
+
+    const shouldOpenUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    probeDropdownMenu.classList.toggle('dropup', shouldOpenUp);
+  }
+
+  function openProbeDropdown() {
+    probeDropdownMenu.classList.add('show');
+    positionProbeDropdown();
+    probeDropdownButton.setAttribute('aria-expanded', 'true');
+  }
+
+  function setSelectedProbe(folder) {
+    selectedProbeFolder = folder;
+    if (!folder) {
+      probeDropdownLabel.textContent = '-- Select a Point --';
+    } else {
+      probeDropdownLabel.textContent = getProbeDisplayLabel(folder);
+    }
+
+    for (const button of probeGrid.querySelectorAll('.probe-item')) {
+      button.classList.toggle('active', button.dataset.folder === folder);
+    }
+  }
+
+  function renderProbeOptions(folders) {
+    probeGrid.innerHTML = '';
+    for (const folder of folders) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'probe-item';
+      button.dataset.folder = folder;
+      button.textContent = getProbeDisplayLabel(folder);
+      button.addEventListener('click', () => {
+        setSelectedProbe(folder);
+        closeProbeDropdown();
+        showTdrGraphForFolder(folder);
+      });
+      probeGrid.appendChild(button);
+    }
+  }
+
+  async function loadTdrFolders() {
+    try {
+      const res = await fetch('/analysis/tdr/folders', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`Failed to load probe points (${res.status})`);
+
+      const data = await res.json();
+      const folders = Array.isArray(data.folders) ? data.folders : [];
+      folders.sort((a, b) => {
+        const ka = getProbeSortKey(a);
+        const kb = getProbeSortKey(b);
+        if (ka.type !== kb.type) return ka.type - kb.type;
+        if (ka.num !== kb.num) return ka.num - kb.num;
+        return ka.raw.localeCompare(kb.raw);
+      });
+
+      renderProbeOptions(folders);
+      setSelectedProbe('');
+
+      if (folders.length === 0) {
+        tdrGraphMsg.textContent = 'No tdr probe point results found.';
+      }
+    } catch (error) {
+      tdrGraphMsg.textContent = `Unable to load probe points: ${error.message}`;
+    }
+  }
+
+  function showTdrGraphForFolder(folderName) {
+    if (!folderName) {
+      tdrGraphImg.classList.add('d-none');
+      tdrGraphMsg.textContent = 'Choose a probe point to display its graph.';
+      downloadProbeZipBtn.classList.add('d-none');
+      downloadProbeZipStatus.classList.add('d-none');
+      return;
+    }
+
+    tdrGraphMsg.textContent = 'Loading graph...';
+    downloadProbeZipBtn.classList.add('d-none');
+    downloadProbeZipStatus.classList.add('d-none');
+    // Keep the current image visible while loading the next graph
+    // so page height does not collapse and force scroll jumps.
+
+    const src = `/analysis/tdr/graph/${encodeURIComponent(folderName)}?t=${Date.now()}`;
+    tdrGraphImg.onload = () => {
+      tdrGraphImg.classList.remove('d-none');
+      tdrGraphMsg.textContent = '';
+      downloadProbeZipBtn.classList.remove('d-none');
+    };
+    tdrGraphImg.onerror = () => {
+      tdrGraphImg.classList.add('d-none');
+      tdrGraphMsg.textContent = `No graph found in ${folderName}.`;
+      downloadProbeZipBtn.classList.add('d-none');
+    };
+    tdrGraphImg.src = src;
+  }
+
+  downloadProbeZipBtn.addEventListener('click', async () => {
+    if (!selectedProbeFolder) return;
+
+    const previousText = downloadProbeZipBtn.textContent;
+    downloadProbeZipBtn.disabled = true;
+    downloadProbeZipBtn.textContent = 'Preparing ZIP...';
+    downloadProbeZipStatus.classList.remove('d-none');
+
+    try {
+      const response = await fetch(`/analysis/tdr/download/${encodeURIComponent(selectedProbeFolder)}`, { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`Download failed (${response.status})`);
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') || '';
+      const fileMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = fileMatch ? fileMatch[1] : `${selectedProbeFolder}_tdr_results.zip`;
+
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      tdrGraphMsg.textContent = `Unable to download point ZIP: ${error.message}`;
+    } finally {
+      downloadProbeZipStatus.classList.add('d-none');
+      downloadProbeZipBtn.disabled = false;
+      downloadProbeZipBtn.textContent = previousText;
+    }
+  });
+
+  probeDropdownButton.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (probeDropdownMenu.classList.contains('show')) {
+      closeProbeDropdown();
+    } else {
+      openProbeDropdown();
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!probeDropdown.contains(event.target)) {
+      closeProbeDropdown();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (probeDropdownMenu.classList.contains('show')) {
+      positionProbeDropdown();
+    }
+  });
+
+  loadTdrFolders();
+</script>
+</body>
+</html>

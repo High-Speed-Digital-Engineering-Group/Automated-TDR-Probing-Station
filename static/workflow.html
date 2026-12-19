@@ -1,0 +1,1067 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Workflow - Melting Watt</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { padding-top: 70px; }
+    .workflow-card { margin-bottom: 20px; }
+    .status-indicator {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 8px;
+    }
+    .status-idle { background-color: #6c757d; }
+    .status-running { background-color: #0d6efd; animation: pulse 1.5s infinite; }
+    .status-paused { background-color: #ffc107; }
+    .status-complete { background-color: #198754; }
+    .status-error { background-color: #dc3545; }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    .file-upload-area {
+      border: 2px dashed #dee2e6;
+      border-radius: 8px;
+      padding: 40px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    
+    .file-upload-area:hover {
+      border-color: #0d6efd;
+      background-color: #f8f9fa;
+    }
+    
+    .file-upload-area.drag-over {
+      border-color: #0d6efd;
+      background-color: #e7f1ff;
+    }
+    
+    .progress-section {
+      margin-top: 20px;
+    }
+    
+    .job-log {
+      max-height: 300px;
+      overflow-y: auto;
+      background: #f8f9fa;
+      padding: 12px;
+      border-radius: 6px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+    }
+    
+    .job-log .log-entry {
+      margin-bottom: 4px;
+      color: #495057;
+    }
+    
+    .job-log .log-error {
+      color: #dc3545;
+      font-weight: bold;
+    }
+    
+    .job-log .log-warning {
+      color: #ffc107;
+    }
+    
+    .job-log .log-success {
+      color: #198754;
+    }
+    
+    .job-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+    
+    .stat-card {
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 6px;
+      text-align: center;
+    }
+    
+    .stat-value {
+      font-size: 1.8rem;
+      font-weight: bold;
+      color: #0d6efd;
+    }
+    
+    .stat-label {
+      font-size: 0.85rem;
+      color: #6c757d;
+      margin-top: 5px;
+    }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark fixed-top">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="/">Melting Watt</a>
+    <div class="collapse navbar-collapse">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+        <li class="nav-item"><a class="nav-link active" href="/workflow.html">Gerber</a></li>
+        <li class="nav-item"><a class="nav-link" href="/logpage.html">Detailed Logs</a></li>
+        <li class="nav-item"><a class="nav-link" href="/analysis.html">Data Analysis</a></li>
+        <li class="nav-item"><a class="nav-link" href="/cnn.html">CNN</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+  <h2 class="mb-4">Gerber Workflow Manager</h2>
+  
+  <div class="row">
+    <!-- Left Column: Upload & Control -->
+    <div class="col-md-6">
+      <!-- Upload Section -->
+      <div class="card workflow-card">
+        <div class="card-header">
+          <h5 class="mb-0">1. Select or Upload Gerber File</h5>
+        </div>
+        <div class="card-body">
+          <!-- Existing Files Selector -->
+          <div class="mb-3">
+            <label for="existingFileSelect" class="form-label">Select from existing files:</label>
+            <div class="input-group">
+              <select class="form-select" id="existingFileSelect">
+                <option value="">-- Select a file --</option>
+              </select>
+              <button class="btn btn-outline-primary" id="loadFileBtn" disabled>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-folder-open" viewBox="0 0 16 16">
+                  <path d="M.5 3.5A.5.5 0 0 1 1 3h3.5a.5.5 0 0 1 .5.5v10a.5.5 0 0 1-.5.5H1a.5.5 0 0 1-.5-.5v-10zM1 4v9.5a.5.5 0 0 0 .5.5h2a.5.5 0 0 0 .5-.5V4H1z"/>
+                  <path d="M9.828 3h3.982a2 2 0 0 1 1.992 2.181l-.637 7A2 2 0 0 1 13.174 14H2.826a2 2 0 0 1-1.991-1.819l-.637-7a1.99 1.99 0 0 1 .342-1.31L.5 3a2 2 0 0 1 2-2h3.672a2 2 0 0 1 1.414.586l.828.828A2 2 0 0 0 9.828 3zm-8.322.12C1.72 3.042 1.95 3 2.19 3h5.396l-.707-.707A1 1 0 0 0 6.172 2H2.5a1 1 0 0 0-1 .981l.006.139z"/>
+                </svg>
+                Load
+              </button>
+              <button class="btn btn-outline-secondary" id="refreshFilesBtn" title="Refresh file list">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16">
+                  <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+                  <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+                </svg>
+              </button>
+            </div>
+            <small class="text-muted" id="fileInfo"></small>
+          </div>
+
+          <div class="text-center mb-2">
+            <small class="text-muted">-- OR --</small>
+          </div>
+
+          <!-- Upload Area -->
+          <div class="file-upload-area" id="uploadArea">
+            <input type="file" id="fileInput" accept=".zip" style="display: none;">
+            <div id="uploadPrompt">
+              <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="bi bi-cloud-upload mb-3" viewBox="0 0 16 16">
+                <path fill-rule="evenodd" d="M4.406 1.342A5.53 5.53 0 0 1 8 0c2.69 0 4.923 2 5.166 4.579C14.758 4.804 16 6.137 16 7.773 16 9.569 14.502 11 12.687 11H10a.5.5 0 0 1 0-1h2.688C13.979 10 15 8.988 15 7.773c0-1.216-1.02-2.228-2.313-2.228h-.5v-.5C12.188 2.825 10.328 1 8 1a4.53 4.53 0 0 0-2.941 1.1c-.757.652-1.153 1.438-1.153 2.055v.448l-.445.049C2.064 4.805 1 5.952 1 7.318 1 8.785 2.23 10 3.781 10H6a.5.5 0 0 1 0 1H3.781C1.708 11 0 9.366 0 7.318c0-1.763 1.266-3.223 2.942-3.593.143-.863.698-1.723 1.464-2.383z"/>
+                <path fill-rule="evenodd" d="M7.646 4.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1-.708.708L8.5 5.707V14.5a.5.5 0 0 1-1 0V5.707L5.354 7.854a.5.5 0 1 1-.708-.708l3-3z"/>
+              </svg>
+              <p class="mb-1"><strong>Click to upload</strong> or drag and drop</p>
+              <p class="text-muted small">Gerber ZIP files only</p>
+            </div>
+            <div id="uploadSuccess" style="display: none;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="bi bi-check-circle text-success mb-3" viewBox="0 0 16 16">
+                <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
+                <path d="M10.97 4.97a.235.235 0 0 0-.02.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-1.071-1.05z"/>
+              </svg>
+              <p class="mb-1"><strong id="uploadedFileName"></strong></p>
+              <p class="text-success small">File uploaded successfully!</p>
+              <button class="btn btn-sm btn-outline-secondary" onclick="resetUpload()">Upload Different File</button>
+            </div>
+          </div>
+          <div class="mt-3">
+            <small class="text-muted">File will be processed to extract probe coordinates.</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Job Control Section -->
+      <div class="card workflow-card">
+        <div class="card-header">
+          <h5 class="mb-0">2. Job Control</h5>
+        </div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label">Job Status</label>
+            <div>
+              <span class="status-indicator status-idle" id="statusIndicator"></span>
+              <strong id="statusText">Idle</strong>
+            </div>
+          </div>
+          
+          <div class="d-grid gap-2">
+            <button class="btn btn-success btn-lg" id="startBtn" disabled>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-play-fill" viewBox="0 0 16 16">
+                <path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/>
+              </svg>
+              Start Job
+            </button>
+            
+            <button class="btn btn-warning" id="pauseBtn" disabled>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-pause-fill" viewBox="0 0 16 16">
+                <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z"/>
+              </svg>
+              Pause Job
+            </button>
+            
+            <button class="btn btn-danger" id="cancelBtn" disabled>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-stop-fill" viewBox="0 0 16 16">
+                <path d="M5 3.5h6A1.5 1.5 0 0 1 12.5 5v6a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 11V5A1.5 1.5 0 0 1 5 3.5z"/>
+              </svg>
+              Cancel Job
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: Progress & Stats -->
+    <div class="col-md-6">
+      <!-- Progress Section -->
+      <div class="card workflow-card">
+        <div class="card-header">
+          <h5 class="mb-0">Job Progress</h5>
+        </div>
+        <div class="card-body">
+          <div class="job-stats">
+            <div class="stat-card">
+              <div class="stat-value" id="progressPercent">0%</div>
+              <div class="stat-label">Complete</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="commandsComplete">0</div>
+              <div class="stat-label">Commands Done</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="commandsTotal">0</div>
+              <div class="stat-label">Total Commands</div>
+            </div>
+            <div class="stat-card">
+  stopBtn.addEventLi
+              <div class="stat-value" id="elapsedTime">00:00</div>
+              <div class="stat-label">Elapsed Time</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value" id="estimatedTime">--:--</div>
+              <div class="stat-label">Est. Remaining</div>
+            </div>
+          </div>
+          
+          <div class="progress-section">
+            <div class="progress" style="height: 30px;">
+              <div class="progress-bar progress-bar-striped progress-bar-animated" 
+                   role="progressbar" 
+                   id="progressBar"
+                   style="width: 0%"
+                   aria-valuenow="0" 
+                   aria-valuemin="0" 
+                   aria-valuemax="100">
+                0%
+              </div>
+            </div>
+          </div>
+          
+          <div class="mt-3">
+            <small class="text-muted" id="currentCommand">No active command</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- Job Log Section -->
+      <div class="card workflow-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h5 class="mb-0">Job Log</h5>
+          <button class="btn btn-sm btn-outline-secondary" onclick="clearJobLog()">Clear</button>
+        </div>
+        <div class="card-body">
+          <div class="job-log" id="jobLog">
+            <div class="log-entry text-muted">No activity yet. Upload a file and start a job.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Download Section -->
+      <div class="card workflow-card mt-3">
+        <div class="card-header">
+          <h5 class="mb-0">Results Download</h5>
+        </div>
+        <div class="card-body">
+          <button class="btn btn-outline-primary w-100" id="downloadResultsBtn">
+            Download Results ZIP
+          </button>
+          <div id="downloadResultsStatus" class="small text-muted mt-2 d-none">
+            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            Preparing ZIP for download...
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-12">
+      <!-- Default Photo Display -->
+      <div class="card workflow-card mt-3">
+        <div class="card-header">
+          <h5 class="mb-0">Impedance Display</h5>
+        </div>
+        <div class="card-body text-center">
+          <img
+            id="defaultPhotoImg"
+            src="/cnn/photo?t=0"
+            alt="default_photo preview"
+            style="max-width:100%;border-radius:8px;box-shadow:0 2px 8px #0002;"
+            onerror="this.style.display='none';document.getElementById('defaultPhotoMsg').textContent='default_photo.png not available yet.';"
+            onload="this.style.display='block';document.getElementById('defaultPhotoMsg').textContent='';"
+          />
+          <div id="defaultPhotoMsg" class="text-muted mt-2"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  let uploadedFile = null;
+  let jobRunning = false;
+  let jobPaused = false;
+  let jobCompleted = false;
+  let jobErrored = false;
+  let jobCancelled = false;
+  let progressInterval = null;
+  let startTime = null;
+  let firstCommandTime = null;
+  let elapsedInterval = null;
+  let etaLastSampleTime = null;
+  let etaLastSampleCurrent = null;
+  let etaSecondsPerCommandEma = null;
+  let etaSampleCount = 0;
+  let existingFiles = [];
+  let workflowPhotoWatchInterval = null;
+  let workflowPhotoSettleTimeout = null;
+  let workflowLastPhotoVersion = null;
+  let workflowPendingPhotoVersion = null;
+
+  const WORKFLOW_PHOTO_META_POLL_MS = 250;
+  const WORKFLOW_PHOTO_SETTLE_MS = 1000;
+  const ETA_EMA_ALPHA = 0.35;
+
+  // Add state persistence functions
+  function saveWorkflowState() {
+    const state = {
+      uploadedFile: uploadedFile ? {
+        name: uploadedFile.name,
+        isUploaded: uploadPrompt.style.display === 'none'
+      } : null,
+      selectedFile: existingFileSelect.value,
+      jobRunning: jobRunning,
+      jobPaused: jobPaused,
+      startTime: startTime,
+      lastProgress: {
+        current: parseInt(document.getElementById('commandsComplete').textContent) || 0,
+        total: parseInt(document.getElementById('commandsTotal').textContent) || 0,
+        percent: parseInt(document.getElementById('progressPercent').textContent) || 0
+      },
+      status: document.getElementById('statusText').textContent
+    };
+    localStorage.setItem('workflowState', JSON.stringify(state));
+  }
+
+  function restoreWorkflowState() {
+    try {
+      const savedState = localStorage.getItem('workflowState');
+      if (!savedState) return;
+
+      const state = JSON.parse(savedState);
+
+      // Restore uploaded file display
+      if (state.uploadedFile && state.uploadedFile.isUploaded) {
+        uploadedFile = { name: state.uploadedFile.name };
+        uploadPrompt.style.display = 'none';
+        uploadSuccess.style.display = 'block';
+        document.getElementById('uploadedFileName').textContent = state.uploadedFile.name;
+        startBtn.disabled = false;
+        addJobLog(`Restored file: ${state.uploadedFile.name}`, 'info');
+      }
+
+      // Restore selected file
+      if (state.selectedFile) {
+        existingFileSelect.value = state.selectedFile;
+        loadFileBtn.disabled = false;
+      }
+
+      // Restore job state
+      if (state.jobRunning) {
+        jobRunning = true;
+        jobPaused = state.jobPaused || false;
+        updateStatus(jobPaused ? 'paused' : 'running', state.status);
+        
+        // Restore progress
+        updateProgress(state.lastProgress.current, state.lastProgress.total);
+        
+        // Re-enable controls
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('pauseBtn').disabled = false;
+        document.getElementById('cancelBtn').disabled = false;
+        
+        // Restart polling
+        startProgressPolling();
+        
+        // Restore timer if we had one
+        if (state.startTime) {
+          startTime = state.startTime;
+          startElapsedTimer();
+        }
+        
+        addJobLog('Workflow state restored - monitoring progress', 'info');
+      }
+    } catch (error) {
+      console.error('Error restoring workflow state:', error);
+    }
+  }
+
+  // Save state before page unload
+  window.addEventListener('beforeunload', () => {
+    saveWorkflowState();
+  });
+
+  // Save state periodically during active workflow
+  setInterval(() => {
+    if (jobRunning || uploadedFile) {
+      saveWorkflowState();
+    }
+  }, 2000);
+
+  // File upload handling
+  const uploadArea = document.getElementById('uploadArea');
+  const fileInput = document.getElementById('fileInput');
+  const uploadPrompt = document.getElementById('uploadPrompt');
+  const uploadSuccess = document.getElementById('uploadSuccess');
+  const startBtn = document.getElementById('startBtn');
+  const existingFileSelect = document.getElementById('existingFileSelect');
+  const loadFileBtn = document.getElementById('loadFileBtn');
+  const refreshFilesBtn = document.getElementById('refreshFilesBtn');
+  const downloadResultsBtn = document.getElementById('downloadResultsBtn');
+  const downloadResultsStatus = document.getElementById('downloadResultsStatus');
+  const fileInfo = document.getElementById('fileInfo');
+
+  // Load existing files on page load
+  async function loadExistingFiles() {
+    try {
+      const response = await fetch('/gerber/list');
+      const data = await response.json();
+      existingFiles = data.files;
+      
+      // Clear and populate dropdown
+      existingFileSelect.innerHTML = '<option value="">-- Select a file --</option>';
+      
+      existingFiles.forEach(file => {
+        const option = document.createElement('option');
+        option.value = file.filename;
+        const sizeKB = (file.size / 1024).toFixed(1);
+        const date = new Date(file.modified).toLocaleDateString();
+        option.textContent = `${file.filename} (${sizeKB} KB, ${date})`;
+        existingFileSelect.appendChild(option);
+      });
+      
+      if (existingFiles.length === 0) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = 'No files available';
+        existingFileSelect.appendChild(option);
+        fileInfo.textContent = 'No gerber files found in directory';
+      } else {
+        fileInfo.textContent = `${existingFiles.length} file(s) available`;
+      }
+      
+      addJobLog(`Loaded ${existingFiles.length} existing file(s)`, 'info');
+    } catch (error) {
+      addJobLog(`Error loading files: ${error.message}`, 'error');
+      fileInfo.textContent = 'Error loading files';
+    }
+  }
+
+  // Enable/disable load button based on selection
+  existingFileSelect.addEventListener('change', () => {
+    loadFileBtn.disabled = !existingFileSelect.value;
+  });
+
+  // Load selected file
+  loadFileBtn.addEventListener('click', async () => {
+    const filename = existingFileSelect.value;
+    if (!filename) return;
+
+    try {
+      const response = await fetch('/gerber/select', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        uploadedFile = { name: filename };
+        uploadPrompt.style.display = 'none';
+        uploadSuccess.style.display = 'block';
+        document.getElementById('uploadedFileName').textContent = filename;
+        startBtn.disabled = false;
+        addJobLog(`Selected file: ${filename}`, 'success');
+        saveWorkflowState(); // Save after selection
+      } else {
+        const error = await response.json();
+        addJobLog(`Error selecting file: ${error.detail}`, 'error');
+      }
+    } catch (error) {
+      addJobLog(`Error selecting file: ${error.message}`, 'error');
+    }
+  });
+
+  // Refresh file list
+  refreshFilesBtn.addEventListener('click', () => {
+    addJobLog('Refreshing file list...', 'info');
+    loadExistingFiles();
+  });
+
+  uploadArea.addEventListener('click', () => {
+    if (!uploadedFile) fileInput.click();
+  });
+
+  uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    uploadArea.classList.add('drag-over');
+  });
+
+  uploadArea.addEventListener('dragleave', () => {
+    uploadArea.classList.remove('drag-over');
+  });
+
+  uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    uploadArea.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length > 0 && files[0].name.endsWith('.zip')) {
+      handleFileUpload(files[0]);
+    } else {
+      addJobLog('Please upload a ZIP file', 'error');
+    }
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files.length > 0) {
+      handleFileUpload(e.target.files[0]);
+    }
+  });
+
+  async function handleFileUpload(file) {
+    uploadedFile = file;
+    const formData = new FormData();
+    formData.append('file', file);
+
+    addJobLog(`Uploading ${file.name}...`, 'info');
+
+    try {
+      const response = await fetch('/gerber/upload', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        uploadPrompt.style.display = 'none';
+        uploadSuccess.style.display = 'block';
+        document.getElementById('uploadedFileName').textContent = file.name;
+        startBtn.disabled = false;
+        addJobLog(`File uploaded successfully: ${file.name} (${data.bytes} bytes)`, 'success');
+        saveWorkflowState(); // Save after upload
+      } else {
+        addJobLog('Upload failed', 'error');
+        uploadedFile = null;
+      }
+    } catch (error) {
+      addJobLog(`Upload error: ${error.message}`, 'error');
+      uploadedFile = null;
+    }
+  }
+
+  function resetUpload() {
+    uploadedFile = null;
+    uploadPrompt.style.display = 'block';
+    uploadSuccess.style.display = 'none';
+    fileInput.value = '';
+    existingFileSelect.value = '';
+    loadFileBtn.disabled = true;
+    startBtn.disabled = true;
+    addJobLog('Ready to select or upload a file', 'info');
+    localStorage.removeItem('workflowState'); // Clear saved state
+  }
+
+  // Job control
+  document.getElementById('startBtn').addEventListener('click', async () => {
+    if (!uploadedFile) return;
+
+    try {
+      addJobLog('Starting gerber workflow...', 'info');
+      updateStatus('running', 'Running');
+      jobRunning = true;
+      jobPaused = false;
+      jobCompleted = false;
+      jobErrored = false;
+      jobCancelled = false;
+      firstCommandTime = null;
+      resetEtaEstimator();
+      startTime = Date.now();
+      
+      document.getElementById('startBtn').disabled = true;
+      document.getElementById('pauseBtn').disabled = false;
+      document.getElementById('cancelBtn').disabled = false;
+
+      // Start elapsed time counter
+      startElapsedTimer();
+
+      // Start polling progress
+      startProgressPolling();
+
+      const response = await fetch('/workflow/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: uploadedFile.name })
+      });
+
+      const data = await response.json();
+      if (data.status === 'started') {
+        addJobLog('Workflow started successfully', 'success');
+      } else {
+        addJobLog('Failed to start workflow', 'error');
+        stopJob();
+      }
+    } catch (error) {
+      addJobLog(`Start error: ${error.message}`, 'error');
+      stopJob();
+    }
+  });
+
+  document.getElementById('pauseBtn').addEventListener('click', async () => {
+    try {
+      if (jobPaused) {
+        // Resume
+        const response = await fetch('/workflow/resume', { method: 'POST' });
+        if (response.ok) {
+          jobPaused = false;
+          updateStatus('running', 'Running');
+          document.getElementById('pauseBtn').innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-pause-fill" viewBox="0 0 16 16">
+              <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z"/>
+            </svg>
+            Pause Job
+          `;
+          addJobLog('Job resumed', 'success');
+        }
+      } else {
+        // Pause
+        const response = await fetch('/workflow/pause', { method: 'POST' });
+        if (response.ok) {
+          jobPaused = true;
+          updateStatus('paused', 'Paused');
+          document.getElementById('pauseBtn').innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-play-fill" viewBox="0 0 16 16">
+              <path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/>
+            </svg>
+            Resume Job
+          `;
+          addJobLog('Job paused', 'warning');
+        }
+      }
+    } catch (error) {
+      addJobLog(`Pause/Resume error: ${error.message}`, 'error');
+    }
+  });
+
+  document.getElementById('cancelBtn').addEventListener('click', async () => {
+    if (confirm('Are you sure you want to cancel the current job?')) {
+      try {
+        const response = await fetch('/workflow/cancel', { method: 'POST' });
+        if (response.ok) {
+          if (!jobCancelled) {
+            addJobLog('Workflow cancelled.', 'warning');
+          }
+          jobCancelled = true;
+          stopJob();
+        }
+      } catch (error) {
+        addJobLog(`Cancel error: ${error.message}`, 'error');
+      }
+    }
+  });
+
+  downloadResultsBtn.addEventListener('click', async () => {
+    const previousText = downloadResultsBtn.textContent;
+    downloadResultsBtn.disabled = true;
+    downloadResultsBtn.textContent = 'Preparing ZIP...';
+    downloadResultsStatus.classList.remove('d-none');
+    addJobLog('Preparing results ZIP download...', 'info');
+    try {
+      const response = await fetch('/results/download', { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`Download failed (${response.status})`);
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get('content-disposition') || '';
+      const fileMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = fileMatch ? fileMatch[1] : `workflow_results_${Date.now()}.zip`;
+
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+
+      addJobLog(`Downloaded ${filename}`, 'success');
+    } catch (error) {
+      addJobLog(`Results download failed: ${error.message}`, 'error');
+    } finally {
+      downloadResultsStatus.classList.add('d-none');
+      downloadResultsBtn.disabled = false;
+      downloadResultsBtn.textContent = previousText;
+    }
+  });
+
+  function startProgressPolling() {
+    if (progressInterval) {
+      clearInterval(progressInterval);
+      progressInterval = null;
+    }
+
+    progressInterval = setInterval(async () => {
+      try {
+        const response = await fetch('/workflow/status');
+        const data = await response.json();
+        const normalizedStatus = String(data.status || '').toLowerCase();
+        
+        updateProgress(data.current, data.total);
+        
+        // Capture time when first command completes
+        if (data.current > 0 && firstCommandTime === null) {
+          firstCommandTime = Date.now();
+        }
+        
+        // Update estimated time remaining
+        if (startTime && !jobPaused) {
+          let elapsed = 0;
+          if (firstCommandTime && data.current > 0) {
+            // Calculate elapsed time from first command completion
+            elapsed = Math.floor((Date.now() - firstCommandTime) / 1000);
+          }
+          updateEstimatedTime(data.current, data.total, elapsed, Date.now());
+        }
+        
+        if (data.current_command) {
+          document.getElementById('currentCommand').textContent = `Current: ${data.current_command}`;
+        }
+
+        // Check if job is complete
+        if (normalizedStatus === 'complete' && !jobCompleted) {
+          jobCompleted = true;
+          addJobLog('Workflow completed successfully!', 'success');
+          updateStatus('complete', 'Complete');
+          document.getElementById('estimatedTime').textContent = '00:00';
+          stopJob();
+          localStorage.removeItem('workflowState'); // Clear on completion
+        } else if (normalizedStatus === 'error' && !jobErrored && !jobCancelled) {
+          jobErrored = true;
+          addJobLog(`Workflow error: ${data.error || 'Unknown error'}`, 'error');
+          updateStatus('error', 'Error');
+          document.getElementById('estimatedTime').textContent = '--:--';
+          stopJob();
+          localStorage.removeItem('workflowState'); // Clear on error
+        } else if ((normalizedStatus === 'canceled' || normalizedStatus === 'cancelled' || normalizedStatus === 'idle') && jobRunning && !jobCancelled) {
+          jobCancelled = true;
+          addJobLog('Workflow cancelled.', 'warning');
+          updateStatus('idle', 'Idle');
+          document.getElementById('estimatedTime').textContent = '--:--';
+          stopJob();
+          localStorage.removeItem('workflowState');
+        }
+      } catch (error) {
+        console.error('Progress polling error:', error);
+      }
+    }, 500); // Poll every 500ms
+  }
+
+  function startElapsedTimer() {
+    elapsedInterval = setInterval(() => {
+      if (startTime && !jobPaused) {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const minutes = Math.floor(elapsed / 60);
+        const seconds = elapsed % 60;
+        document.getElementById('elapsedTime').textContent = 
+          `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      }
+    }, 1000);
+  }
+
+  function updateEstimatedTime(current, total, elapsed) {
+    const estimatedTimeElement = document.getElementById('estimatedTime');
+
+    if (total === 0 || current === 0 || elapsed === 0) {
+      estimatedTimeElement.textContent = '--:--';
+      return;
+    }
+
+    const nowMs = arguments.length > 3 ? arguments[3] : Date.now();
+    const currentNow = Number(current) || 0;
+    const totalNow = Number(total) || 0;
+    const remainingCommands = Math.max(totalNow - currentNow, 0);
+
+    if (remainingCommands === 0) {
+      estimatedTimeElement.textContent = '00:00';
+      return;
+    }
+
+    if (etaLastSampleTime === null || etaLastSampleCurrent === null) {
+      etaLastSampleTime = nowMs;
+      etaLastSampleCurrent = currentNow;
+    } else {
+      const deltaCommands = currentNow - etaLastSampleCurrent;
+      const deltaSeconds = (nowMs - etaLastSampleTime) / 1000;
+
+      if (deltaCommands > 0 && deltaSeconds > 0) {
+        const instantSecondsPerCommand = deltaSeconds / deltaCommands;
+        if (etaSecondsPerCommandEma === null) {
+          etaSecondsPerCommandEma = instantSecondsPerCommand;
+        } else {
+          etaSecondsPerCommandEma = (ETA_EMA_ALPHA * instantSecondsPerCommand) + ((1 - ETA_EMA_ALPHA) * etaSecondsPerCommandEma);
+        }
+        etaSampleCount += 1;
+        etaLastSampleTime = nowMs;
+        etaLastSampleCurrent = currentNow;
+      }
+    }
+
+    const fallbackSecondsPerCommand = elapsed > 0 && currentNow > 0 ? (elapsed / currentNow) : null;
+    const secondsPerCommand = etaSampleCount > 0 && etaSecondsPerCommandEma !== null
+      ? etaSecondsPerCommandEma
+      : fallbackSecondsPerCommand;
+
+    if (!secondsPerCommand || !Number.isFinite(secondsPerCommand) || secondsPerCommand <= 0) {
+      estimatedTimeElement.textContent = '--:--';
+      return;
+    }
+
+    const estimatedRemaining = Math.max(0, Math.round(remainingCommands * secondsPerCommand));
+
+    const minutes = Math.floor(estimatedRemaining / 60);
+    const seconds = estimatedRemaining % 60;
+    estimatedTimeElement.textContent = 
+      `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+
+  function resetEtaEstimator() {
+    etaLastSampleTime = null;
+    etaLastSampleCurrent = null;
+    etaSecondsPerCommandEma = null;
+    etaSampleCount = 0;
+  }
+
+  function stopJob() {
+    jobRunning = false;
+    jobPaused = false;
+    firstCommandTime = null;
+    resetEtaEstimator();
+    
+    if (progressInterval) {
+      clearInterval(progressInterval);
+      progressInterval = null;
+    }
+    
+    if (elapsedInterval) {
+      clearInterval(elapsedInterval);
+      elapsedInterval = null;
+    }
+
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('pauseBtn').disabled = true;
+    document.getElementById('cancelBtn').disabled = true;
+    
+    if (document.getElementById('statusText').textContent !== 'Complete' &&
+        document.getElementById('statusText').textContent !== 'Error') {
+      updateStatus('idle', 'Idle');
+      document.getElementById('estimatedTime').textContent = '--:--';
+    }
+  }
+
+  function updateStatus(status, text) {
+    const indicator = document.getElementById('statusIndicator');
+    const statusText = document.getElementById('statusText');
+    
+    indicator.className = `status-indicator status-${status}`;
+    statusText.textContent = text;
+  }
+
+  function updateProgress(current, total) {
+    const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+    const progressBar = document.getElementById('progressBar');
+    
+    progressBar.style.width = `${percent}%`;
+    progressBar.textContent = `${percent}%`;
+    progressBar.setAttribute('aria-valuenow', percent);
+    
+    document.getElementById('progressPercent').textContent = `${percent}%`;
+    document.getElementById('commandsComplete').textContent = current;
+    document.getElementById('commandsTotal').textContent = total;
+  }
+
+  function refreshWorkflowPhoto() {
+    const img = document.getElementById('defaultPhotoImg');
+    const msg = document.getElementById('defaultPhotoMsg');
+    const src = `/cnn/photo?t=${Date.now()}`;
+    img.onload = () => {
+      img.style.display = 'block';
+      msg.textContent = '';
+    };
+    img.onerror = () => {
+      img.style.display = 'none';
+      msg.textContent = 'default image not available yet.';
+    };
+    img.src = src;
+  }
+
+  async function fetchWorkflowPhotoMeta() {
+    try {
+      const response = await fetch(`/cnn/photo/meta?t=${Date.now()}`, { cache: 'no-store' });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function buildWorkflowPhotoVersion(meta) {
+    if (!meta || !meta.exists) return null;
+    return `${meta.name}:${meta.mtime_ns}:${meta.size}`;
+  }
+
+  function scheduleWorkflowPhotoRefresh(nextVersion) {
+    if (!nextVersion) return;
+    if (workflowPendingPhotoVersion === nextVersion && workflowPhotoSettleTimeout) return;
+
+    if (workflowPhotoSettleTimeout) {
+      clearTimeout(workflowPhotoSettleTimeout);
+      workflowPhotoSettleTimeout = null;
+    }
+
+    workflowPendingPhotoVersion = nextVersion;
+    workflowPhotoSettleTimeout = setTimeout(() => {
+      if (workflowPendingPhotoVersion && workflowPendingPhotoVersion !== workflowLastPhotoVersion) {
+        refreshWorkflowPhoto();
+        workflowLastPhotoVersion = workflowPendingPhotoVersion;
+      }
+      workflowPendingPhotoVersion = null;
+      workflowPhotoSettleTimeout = null;
+    }, WORKFLOW_PHOTO_SETTLE_MS);
+  }
+
+  async function startWorkflowPhotoWatcher() {
+    const baselineMeta = await fetchWorkflowPhotoMeta();
+    workflowLastPhotoVersion = buildWorkflowPhotoVersion(baselineMeta);
+
+    if (workflowPhotoWatchInterval) {
+      clearInterval(workflowPhotoWatchInterval);
+    }
+
+    workflowPhotoWatchInterval = setInterval(async () => {
+      const meta = await fetchWorkflowPhotoMeta();
+      const currentVersion = buildWorkflowPhotoVersion(meta);
+
+      if (!currentVersion) return;
+
+      if (workflowLastPhotoVersion === null) {
+        scheduleWorkflowPhotoRefresh(currentVersion);
+        return;
+      }
+
+      if (currentVersion !== workflowLastPhotoVersion) {
+        scheduleWorkflowPhotoRefresh(currentVersion);
+      }
+    }, WORKFLOW_PHOTO_META_POLL_MS);
+  }
+
+  function addJobLog(message, type = 'info') {
+    const logDiv = document.getElementById('jobLog');
+    const timestamp = new Date().toLocaleTimeString();
+    const entry = document.createElement('div');
+    
+    let className = 'log-entry';
+    if (type === 'error') className = 'log-entry log-error';
+    else if (type === 'warning') className = 'log-entry log-warning';
+    else if (type === 'success') className = 'log-entry log-success';
+    
+    entry.className = className;
+    entry.textContent = `[${timestamp}] ${message}`;
+    
+    // Remove placeholder if present
+    if (logDiv.children.length === 1 && logDiv.children[0].textContent.includes('No activity yet')) {
+      logDiv.innerHTML = '';
+    }
+    
+    logDiv.prepend(entry);
+    
+    // Limit log entries to 100
+    while (logDiv.children.length > 100) {
+      logDiv.removeChild(logDiv.lastChild);
+    }
+    
+    // Send job log to backend to be included in main log file
+    fetch('/logs/job', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        message: message,
+        level: type.toUpperCase()
+      })
+    }).catch(error => {
+      console.error('Failed to send job log to backend:', error);
+    });
+  }
+
+  
+
+  function clearJobLog() {
+    document.getElementById('jobLog').innerHTML = '<div class="log-entry text-muted">Log cleared.</div>';
+  }
+
+  // Initialize - restore state after loading files
+  updateStatus('idle', 'Idle');
+  addJobLog('Workflow manager ready', 'info');
+  refreshWorkflowPhoto();
+  startWorkflowPhotoWatcher();
+  loadExistingFiles().then(() => {
+    // Restore state after files are loaded
+    restoreWorkflowState();
+  });
+
+  window.addEventListener('beforeunload', () => {
+    if (workflowPhotoWatchInterval) clearInterval(workflowPhotoWatchInterval);
+    if (workflowPhotoSettleTimeout) clearTimeout(workflowPhotoSettleTimeout);
+  });
+</script>
+</body>
+</html>
